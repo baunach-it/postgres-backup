@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+POSTGRES_RESTORE_REPO="$(cd "${POSTGRES_RESTORE_REPO:-$SCRIPT_DIR/../postgres-restore}" && pwd)"
+export BASE_IMAGE_VERSION="${BASE_IMAGE_VERSION:-18}"
+export COMPOSE_FILE="$SCRIPT_DIR/test/compose.yml"
+export COMPOSE_PROJECT_NAME="postgres-backup-test"
+
+usage() {
+    cat <<USAGE
+postgres-backup developer commands
+
+Usage: ./dev <command>
+
+  test [scenario...]  build baunach/postgres-backup:test and baunach/postgres-restore:test,
+                      start Postgres and S3, run test/run.sh, always tear down with volumes
+  spike               run the WAL-G libsodium spike (test/spike/walg-spike.sh) against S3
+  down                remove the test compose project including volumes
+
+Environment:
+  BASE_IMAGE_VERSION     postgres base image tag (default: 18)
+  POSTGRES_RESTORE_REPO  path to the postgres-restore checkout (default: ../postgres-restore)
+USAGE
+}
+
+compose_down() {
+    docker compose --profile '*' down -v --remove-orphans
+}
+
+start_services() {
+    docker compose up -d --wait db s3
+    docker compose run --rm s3-cli s3 mb s3://backups
+}
+
+case "${1:-}" in
+    test)
+        shift
+        docker build --build-arg BASE_IMAGE_VERSION="$BASE_IMAGE_VERSION" \
+            -t baunach/postgres-backup:test "$SCRIPT_DIR"
+        docker build --build-arg BASE_IMAGE_VERSION="$BASE_IMAGE_VERSION" \
+            -t baunach/postgres-restore:test "$POSTGRES_RESTORE_REPO"
+        trap compose_down EXIT
+        start_services
+        "$SCRIPT_DIR/test/run.sh" "$@"
+        ;;
+    spike)
+        docker compose build walg-spike
+        trap compose_down EXIT
+        start_services
+        docker compose run --rm walg-spike
+        ;;
+    down)
+        compose_down
+        ;;
+    *)
+        usage
+        ;;
+esac

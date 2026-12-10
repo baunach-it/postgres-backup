@@ -1,0 +1,83 @@
+name: postgres-backup-test
+
+# Throwaway credentials for the isolated test network, never used outside it.
+x-s3-credentials: &s3-credentials
+  AWS_ACCESS_KEY_ID: test-access-key
+  AWS_SECRET_ACCESS_KEY: test-secret-key
+  AWS_DEFAULT_REGION: us-east-1
+
+services:
+  db:
+    image: postgres:${BASE_IMAGE_VERSION:-18}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_DB: source
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d source"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # MinIO no longer publishes pullable images; RustFS is the S3 server used across the workspace.
+  s3:
+    image: rustfs/rustfs:1.0.6
+    environment:
+      RUSTFS_ACCESS_KEY: test-access-key
+      RUSTFS_SECRET_KEY: test-secret-key
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9000/health"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  s3-cli:
+    image: amazon/aws-cli:2.42.3
+    profiles: [tools]
+    environment:
+      <<: *s3-credentials
+      AWS_ENDPOINT_URL: http://s3:9000
+
+  backup:
+    image: baunach/postgres-backup:test
+    profiles: [tools]
+    environment:
+      POSTGRES_BACKUP_SOURCE_DB_HOST: db
+      POSTGRES_BACKUP_SOURCE_DB_PORT: "5432"
+      POSTGRES_BACKUP_SOURCE_USER: postgres
+      POSTGRES_BACKUP_SOURCE_PASSWORD: test-password
+      POSTGRES_BACKUP_SOURCE_DB_NAME: source
+      POSTGRES_BACKUP_AWS_ACCESS_KEY_ID: test-access-key
+      POSTGRES_BACKUP_AWS_SECRET_ACCESS_KEY: test-secret-key
+      POSTGRES_BACKUP_AWS_DEFAULT_REGION: us-east-1
+      POSTGRES_BACKUP_AWS_S3_BUCKET: backups
+      POSTGRES_BACKUP_S3_ENDPOINT: http://s3:9000
+
+  restore:
+    image: baunach/postgres-restore:test
+    profiles: [tools]
+    environment:
+      POSTGRES_RESTORE_TARGET_DB_HOST: db
+      POSTGRES_RESTORE_TARGET_DB_PORT: "5432"
+      POSTGRES_RESTORE_TARGET_USER: postgres
+      POSTGRES_RESTORE_TARGET_PASSWORD: test-password
+      POSTGRES_RESTORE_TARGET_DB_NAME: target
+      POSTGRES_RESTORE_AWS_ACCESS_KEY_ID: test-access-key
+      POSTGRES_RESTORE_AWS_SECRET_ACCESS_KEY: test-secret-key
+      POSTGRES_RESTORE_AWS_DEFAULT_REGION: us-east-1
+      POSTGRES_RESTORE_AWS_S3_BUCKET: backups
+      POSTGRES_RESTORE_S3_ENDPOINT: http://s3:9000
+
+  walg-spike:
+    build:
+      context: spike
+      args:
+        BASE_IMAGE_VERSION: ${BASE_IMAGE_VERSION:-18}
+    profiles: [spike]
+    environment:
+      <<: *s3-credentials
+      AWS_REGION: us-east-1
+      AWS_ENDPOINT: http://s3:9000
+      AWS_S3_FORCE_PATH_STYLE: "true"
+      SPIKE_BUCKET: backups
+      WALG_S3_PREFIX: s3://backups/spike
