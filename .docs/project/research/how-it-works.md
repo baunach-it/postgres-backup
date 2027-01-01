@@ -1,7 +1,7 @@
 ---
-type: concept
-repo: postgres-backup
-status: active
+type: research
+title: Funktionsweise von postgres-backup
+updated: 2026-12-10
 tags: [pg_dump, gzip, s3, backup, wal-g, libsodium]
 ---
 
@@ -55,7 +55,7 @@ Die lokale Kopie in `/backup` ist nie verschluesselt.
 Erzeugt wird der Schluessel mit `openssl rand -base64 32`. `postgres-restore` braucht denselben
 Schluessel; ohne ihn ist ein verschluesselter Dump nicht wiederherstellbar. Es ist der Dump-
 Schluessel B der Umgebung, nicht der WAL-Schluessel A aus `postgres-wal-g` (Begruendung in der
-Workspace-Decision `decisions/docker/postgres/2026-12-10-backup-verschluesselung-mit-libsodium.md`).
+Workspace-Decision `../../../../../.docs/project/decisions/docker/postgres/2026-12-10-backup-encryption-with-libsodium.md`).
 
 ## Quell-DB (Pflicht)
 
@@ -90,8 +90,8 @@ von `wal-g st` gegen S3, `./dev down` raeumt Container und Volumes ab.
 
 ## Bezug
 
-- Workspace-Vault: `concepts/docker/postgres/pg-dump-vs-wal-g.md`,
-  `concepts/docker/postgres/env-var-konventionen.md`,
-  `decisions/docker/postgres/2026-12-10-backup-verschluesselung-mit-libsodium.md`
+- Workspace: `../../../../../.docs/project/research/docker/postgres/pg-dump-vs-wal-g.md`,
+  `../../../../../.docs/project/research/docker/postgres/env-var-conventions.md`,
+  `../../../../../.docs/project/decisions/docker/postgres/2026-12-10-backup-encryption-with-libsodium.md`
 - Schwesterimage: `postgres-restore` (liest die Dumps, auch verschluesselte)
-- Doku-Output: `docs/src/content/docs/projekte/docker-images/Postgres-Backup/uebersicht.md`
+- Doku-Output: `../../../../../docs/src/content/docs/projekte/docker-images/Postgres-Backup/uebersicht.md`
